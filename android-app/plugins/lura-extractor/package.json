@@ -1,0 +1,7 @@
+{
+  "name": "lura-extractor",
+  "version": "1.0.0",
+  "description": "Ekstraksi audio YouTube di dalam aplikasi LURA",
+  "main": "index.js",
+  "capacitor": { "android": { "src": "android" } }
+}

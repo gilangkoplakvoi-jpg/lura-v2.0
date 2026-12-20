@@ -1,0 +1,53 @@
+/* LURA Baru - token desain. Tiga gaya (skin) dipilih lewat atribut data-skin di <html>. */
+:root{
+  --font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --sat:var(--safe-area-inset-top,env(safe-area-inset-top,0px));
+  --sab:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+  --r-sm:8px;--r-md:14px;--r-lg:20px;--r-pill:999px;
+  --ease:cubic-bezier(.2,.8,.2,1);
+  --tabs-h:60px;--mini-h:60px;
+  --blur:0px;
+  --fs-title:28px;--fs-h:18px;--fs-body:15px;--fs-small:13px;--fs-tiny:12px;
+}
+
+/* gaya 1: kaca gelap (bawaan) */
+[data-skin="kaca"]{
+  color-scheme:dark;
+  --bg:#0e0f12;--bg2:#15171b;
+  --surface:rgba(255,255,255,.06);--surface-hi:rgba(255,255,255,.11);
+  --line:rgba(255,255,255,.12);
+  --fg:#f2f2f3;--fg2:#a4a7ae;--fg3:#6f737b;
+  --acc:#8ab4ff;--on-acc:#0e0f12;
+  --cover:#2d4455;
+  --glass:rgba(20,22,27,.72);
+  --blur:22px;
+}
+
+/* gaya 2: warna sampul (warna latar mengikuti sampul lagu yang diputar) */
+[data-skin="sampul"]{
+  color-scheme:dark;
+  --cover:#8a4b32;
+  --bg:#1a0f0b;
+  --bg:color-mix(in srgb,var(--cover) 26%,#0b0b0c);
+  --bg2:color-mix(in srgb,var(--cover) 18%,#0b0b0c);
+  --surface:rgba(255,255,255,.08);--surface-hi:rgba(255,255,255,.14);
+  --line:rgba(255,255,255,.16);
+  --fg:#fff6f0;--fg2:#d9bcae;--fg3:#a58b7e;
+  --acc:#fff6f0;--on-acc:#1a0f0b;
+  --glass:color-mix(in srgb,var(--cover) 30%,#0b0b0c);
+  --glass:color-mix(in srgb,var(--cover) 30%,#0b0b0c);
+}
+
+/* gaya 3: minimal terang */
+[data-skin="terang"]{
+  color-scheme:light;
+  --bg:#f5f3ee;--bg2:#ece9e2;
+  --surface:#ffffff;--surface-hi:#efece5;
+  --line:#d9d4c8;
+  --fg:#1c1b19;--fg2:#6a665d;--fg3:#99948a;
+  --acc:#1c1b19;--on-acc:#f5f3ee;
+  --cover:#ddd6c8;
+  --glass:#f5f3ee;
+  --blur:0px;
+}

@@ -1,0 +1,20 @@
+{
+  "appId": "com.lura.baru",
+  "appName": "LURA Baru",
+  "webDir": "www",
+  "backgroundColor": "#0e0f12",
+  "server": {
+    "url": "https://lura-baru.vercel.app",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0e0f12"
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK",
+      "insetsHandling": "css"
+    }
+  }
+}

@@ -1,0 +1,204 @@
+name: Build APK LURA Baru
+
+on:
+  workflow_dispatch:
+    inputs:
+      lura_url:
+        description: "Alamat server LURA, contoh https://lura.onrender.com (kosong = alamat bawaan di variabel LURA_URL atau https://lura-baru.vercel.app)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LURA_URL: ${{ inputs.lura_url || vars.LURA_URL || 'https://lura-baru.vercel.app' }}
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Pasang dependensi
+        run: npm install --no-audit --no-fund
+
+      - name: Atur alamat server
+        run: |
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('capacitor.config.json','utf8'));const u=process.env.LURA_URL.trim();c.server.url=u;c.server.cleartext=u.startsWith('http://');fs.writeFileSync('capacitor.config.json',JSON.stringify(c,null,2))"
+          echo "Server: $LURA_URL"
+
+      - name: Buat proyek Android
+        run: npx cap add android
+
+      - name: Layar penuh (tembus bilah status dan navigasi)
+        run: |
+          F=$(find android/app/src/main/java -name 'MainActivity.java' | head -1)
+          test -n "$F" || { echo "MainActivity.java tidak ketemu"; find android/app/src/main -name 'MainActivity*'; exit 1; }
+          PKG=$(grep -m1 '^package ' "$F" | sed 's/package //; s/;//')
+          cat > "$F" <<JAVA
+          package $PKG;
+
+          import android.graphics.Color;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.Window;
+          import androidx.core.view.WindowCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              try {
+                Window w = getWindow();
+                WindowCompat.setDecorFitsSystemWindows(w, false);
+                w.setStatusBarColor(Color.TRANSPARENT);
+                w.setNavigationBarColor(Color.TRANSPARENT);
+                if (Build.VERSION.SDK_INT >= 29) {
+                  w.setNavigationBarContrastEnforced(false);
+                }
+              } catch (Exception e) {
+              }
+            }
+          }
+          JAVA
+          echo "MainActivity layar penuh ditulis ke $F"
+
+      - name: Tautan balik login Google
+        run: |
+          python3 - <<'PY'
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          if 'android:scheme="lura2"' not in s:
+              f = ('    <intent-filter>\n'
+                   '        <action android:name="android.intent.action.VIEW" />\n'
+                   '        <category android:name="android.intent.category.DEFAULT" />\n'
+                   '        <category android:name="android.intent.category.BROWSABLE" />\n'
+                   '        <data android:scheme="lura2" android:host="auth" />\n'
+                   '    </intent-filter>\n')
+              i = s.index("</activity>")
+              s = s[:i] + f + s[i:]
+              open(p, "w").write(s)
+          print("tautan balik ditambahkan")
+          PY
+
+      - name: Siapkan plugin ekstraktor audio
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/TeamNewPipe/NewPipeExtractor/releases/latest | python3 -c "import sys,json;print(json.load(sys.stdin)['tag_name'])")
+          test -n "$TAG" || { echo "versi NewPipeExtractor tidak ditemukan"; exit 1; }
+          echo "NewPipeExtractor: $TAG"
+          sed -i "s/__NEWPIPE__/$TAG/" plugins/lura-extractor/android/build.gradle
+          python3 - <<'PY'
+          import re
+          p = "android/build.gradle"
+          s = open(p).read()
+          if "jitpack.io" not in s:
+              i = s.index("allprojects")
+              j = s.index("mavenCentral()", i)
+              k = j + len("mavenCentral()")
+              s = s[:k] + "\n        maven { url 'https://jitpack.io' }" + s[k:]
+              open(p, "w").write(s)
+          p = "android/app/build.gradle"
+          s = open(p).read()
+          if "coreLibraryDesugaring" not in s:
+              s, n1 = re.subn(r"(?m)^android \{", "android {\n    compileOptions {\n        coreLibraryDesugaringEnabled true\n    }", s, count=1)
+              s, n2 = re.subn(r"(?m)^dependencies \{", "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'", s, count=1)
+              assert n1 == 1 and n2 == 1, "build.gradle aplikasi tidak cocok"
+              open(p, "w").write(s)
+          print("plugin ekstraktor siap")
+          PY
+          grep -n "coreLibraryDesugaring" android/app/build.gradle
+
+      - name: Tambah izin notifikasi dan layanan media
+        run: |
+          python3 - <<'PY'
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          add = ""
+          for x in ["POST_NOTIFICATIONS", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK"]:
+              if "android.permission." + x not in s:
+                  add += '    <uses-permission android:name="android.permission.%s" />\n' % x
+          s = s.replace("</manifest>", add + "</manifest>")
+          open(p, "w").write(s)
+          PY
+
+      - name: Buat ikon dan layar pembuka
+        run: >
+          npx capacitor-assets generate --android --assetPath assets
+          --iconBackgroundColor '#0f0f10' --iconBackgroundColorDark '#0f0f10'
+          --splashBackgroundColor '#0f0f10' --splashBackgroundColorDark '#0f0f10'
+
+      - name: Buat ikon kecil notifikasi dari logo
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+          logo = Image.open("assets/logo.png").convert("RGBA")
+          bbox = logo.getchannel("A").point(lambda a: 255 if a > 10 else 0).getbbox()
+          if bbox:
+              logo = logo.crop(bbox)
+          side = max(logo.size)
+          sq = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+          sq.paste(logo, ((side - logo.width) // 2, (side - logo.height) // 2))
+          alpha = sq.getchannel("A").resize((84, 84), Image.LANCZOS)
+          icon = Image.new("RGBA", (96, 96), (255, 255, 255, 255))
+          mask = Image.new("L", (96, 96), 0)
+          mask.paste(alpha, (6, 6))
+          icon.putalpha(mask)
+          res = "android/app/src/main/res"
+          os.makedirs(res + "/drawable-nodpi", exist_ok=True)
+          os.makedirs(res + "/drawable", exist_ok=True)
+          icon.save(res + "/drawable-nodpi/ic_stat_lura.png")
+          open(res + "/drawable/ic_baseline_volume_up_24.xml", "w").write(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/ic_stat_lura" />\n')
+          print("ikon notifikasi dibuat dari logo")
+          PY
+
+      - name: Sinkronkan
+        run: npx cap sync android
+
+      - name: Pakai kunci tanda tangan tetap (agar APK bisa di-update tanpa uninstall)
+        run: |
+          mkdir -p ~/.android
+          cp lura-debug.keystore ~/.android/debug.keystore
+
+      - name: Build APK
+        working-directory: android-app/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Ganti nama APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk LURA-Baru.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LURA-Baru-apk
+          path: android-app/LURA-Baru.apk
+
+      - name: Terbitkan ke Releases (unduh langsung .apk)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: LURA Baru APK #${{ github.run_number }}
+          body: "Server: ${{ env.LURA_URL }}"
+          files: android-app/LURA-Baru.apk

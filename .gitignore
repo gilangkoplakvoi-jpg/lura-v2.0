@@ -1,0 +1,8 @@
+data/
+venv/
+__pycache__/
+.vercel/
+.env*
+lura.env
+android-app/node_modules/
+android-app/android/
